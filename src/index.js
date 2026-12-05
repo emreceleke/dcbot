@@ -73,6 +73,7 @@ async function main() {
   console.log(`  Last.fm       : ${summary.lastfm}`);
   console.log(`  Oto-rol       : ${summary.autoRole}`);
   console.log(`  Yetkili rol   : ${summary.adminRole}`);
+  console.log(`  Toparlama     : ${summary.recovery}`);
   console.log(`  Kayıtlı ayar  : ${savedGuilds} sunucu (data/settings.json)`);
   console.log(line());
 

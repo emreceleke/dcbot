@@ -13,6 +13,7 @@ import {
 
 import {
   COLORS,
+  displayPosition,
   formatDuration,
   progressBar,
   requesterMention,
@@ -102,8 +103,8 @@ export function buildControlRows(player) {
  */
 export function nowPlayingComponents(player, track) {
   const info = track?.info ?? {};
-  const position = player?.position ?? 0;
   const duration = info.duration ?? 0;
+  const position = displayPosition(player, duration);
   const queueLength = player?.queue?.tracks?.length ?? 0;
   const next = player?.queue?.tracks?.[0];
   const paused = Boolean(player?.paused);

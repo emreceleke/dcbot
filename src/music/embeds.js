@@ -38,6 +38,20 @@ export function trackArtwork(track) {
   return track?.info?.artworkUrl || track?.pluginInfo?.artworkUrl || null;
 }
 
+/**
+ * Gösterilecek pozisyon (ms).
+ *
+ * `player.position` **hesaplanmıştır**: `lastPosition + geçen süre`. Lavalink
+ * bağlantısı kopunca yeni `playerUpdate` gelmez ama bu değer duramadan artar;
+ * kartta "24:36 / 3:11" gibi saçma bir süre görünür. Ham `lastPosition`
+ * gerçeği yansıtır. Ayrıca süreyi aşmaması için üstten kırpılır.
+ */
+export function displayPosition(player, duration = 0) {
+  const raw = Number(player?.lastPosition);
+  const value = Number.isFinite(raw) && raw >= 0 ? raw : Number(player?.position) || 0;
+  return duration > 0 ? Math.min(value, duration) : value;
+}
+
 export function trackEmbed(track, { title = 'Çalınıyor', color = COLORS.primary } = {}) {
   const info = track?.info ?? {};
   const embed = new EmbedBuilder()

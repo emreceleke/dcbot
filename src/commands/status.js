@@ -11,7 +11,7 @@ import {
   timeAgo,
 } from '../diagnostics.js';
 import { isStaff, staffDeniedMessage } from '../permissions.js';
-import { COLORS } from '../music/embeds.js';
+import { COLORS, displayPosition } from '../music/embeds.js';
 import { getLastRefresh } from '../music/nowPlaying.js';
 import { getPlayerHealth } from '../music/watchdog.js';
 
@@ -95,8 +95,9 @@ function playerField(client, guildId) {
 
   const health = getPlayerHealth(guildId);
   const current = player.queue.current;
-  const position = humanDuration(player.position ?? 0);
-  const duration = humanDuration(current.info?.duration ?? 0);
+  const durationMs = current.info?.duration ?? 0;
+  const position = humanDuration(displayPosition(player, durationMs));
+  const duration = humanDuration(durationMs);
 
   const lines = [
     `Durum: **${player.paused ? 'duraklatıldı' : player.playing ? 'çalıyor' : 'durdu'}** · ${position} / ${duration}`,
@@ -120,6 +121,8 @@ const EVENT_ICONS = {
   error: '⚠️',
   voice: '🔇',
   stall: '🐢',
+  recover: '🔄',
+  skip: '⏭️',
 };
 
 const clock = (at) =>
@@ -207,6 +210,20 @@ function verdict(client, { container, cpuPercent, loopStats, node, counters, gui
     flags.push(
       `ℹ️ Oynatıcı **${counters.playerStalls}** kez takıldı (son ${timeAgo(counters.lastPlayerStallAt)}).` +
         (node?.connected ? ' Node bağlıyken ses akmadı: voice/node tarafı.' : ' Node kopukken.'),
+    );
+  }
+
+  if (counters.recoveries) {
+    flags.push(
+      `🔄 Takılan parça **${counters.recoveries}** kez baştan başlatıldı ` +
+        `(son ${timeAgo(counters.lastRecoveryAt)}).`,
+    );
+  }
+
+  if (counters.autoSkips) {
+    flags.push(
+      `⏭️ Kurtarılamayan **${counters.autoSkips}** parça otomatik atlandı ` +
+        `(son ${timeAgo(counters.lastAutoSkipAt)}).`,
     );
   }
 

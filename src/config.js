@@ -123,6 +123,18 @@ export const config = {
     name: readString('AUTO_ROLE_NAME') || 'HUMAN',
   },
 
+  // Takılan parçayı baştan başlatma (otomatik toparlama).
+  // Lavalink bir süre yeni pozisyon bildirmezse parça 0'a sarılır.
+  recovery: {
+    enabled: bool('STUCK_RECOVERY', true),
+    afterMs: int('STUCK_RECOVERY_MS', 30_000),
+    maxAttempts: int('STUCK_RECOVERY_ATTEMPTS', 2),
+    // Denemeler tükendiyse sıradaki parçaya geç. 10 dakikadan uzun
+    // parçalarda otomatik atlama yapılmaz (uzun parçayı kaybetmemek için).
+    skip: bool('STUCK_RECOVERY_SKIP', true),
+    skipMaxMs: int('STUCK_SKIP_MAX_MS', 10 * 60_000),
+  },
+
   // `/settings` komutunu kullanabilecek rol (ada göre). Yönetici izni ve
   // sunucu sahibi her durumda yetkili sayılır.
   adminRoleName: readString('ADMIN_ROLE_NAME') || 'ADMIN',
@@ -166,6 +178,9 @@ export function envSummary() {
       ? `${config.autoRole.name}${config.autoRole.id ? ` (id=${config.autoRole.id})` : ''}`
       : 'kapalı',
     adminRole: config.adminRoleName,
+    recovery: config.recovery.enabled
+      ? `açık (${Math.round(config.recovery.afterMs / 1000)} sn, ${config.recovery.maxAttempts} deneme)`
+      : 'kapalı',
     lastfm: config.lastfmKey ? 'var' : 'yok (YouTube mix kullanılacak)',
     cwd: process.cwd(),
   };

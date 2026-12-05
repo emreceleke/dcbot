@@ -30,6 +30,10 @@ const counters = {
   lastTrackErrorAt: null,
   playerStalls: 0,
   lastPlayerStallAt: null,
+  recoveries: 0,
+  lastRecoveryAt: null,
+  autoSkips: 0,
+  lastAutoSkipAt: null,
 };
 
 let cpuBase = process.cpuUsage();
@@ -82,6 +86,18 @@ export function recordPlayerStall(detail = '') {
   counters.playerStalls += 1;
   counters.lastPlayerStallAt = Date.now();
   recordEvent('stall', detail || 'pozisyon ilerlemedi');
+}
+
+export function recordRecovery(detail = '') {
+  counters.recoveries += 1;
+  counters.lastRecoveryAt = Date.now();
+  recordEvent('recover', detail || 'takılan parça baştan başlatıldı');
+}
+
+export function recordAutoSkip(detail = '') {
+  counters.autoSkips += 1;
+  counters.lastAutoSkipAt = Date.now();
+  recordEvent('skip', detail || 'takılan parça atlandı');
 }
 
 export function getCounters() {
