@@ -192,6 +192,27 @@ export function startPlayerWatchdog(
         // Lavalink düğümü kopuksa seek gönderilemez; deneme hakkını boşa harcama.
         if (player.node?.connected === false) continue;
 
+        // Node WebSocket'i sağlıksızsa (kalp atışı yok/negatif) bot node'dan
+        // haber alamıyordur; pozisyonun "donması" gerçek bir takılma değil,
+        // node aslında çalıyor olabilir. Bu durumda seek göndermek çalan sesi
+        // baştan başlatır. Yeniden bağlanmayı bekle (autoMove/resume devreye girer).
+        const nodePing = Number(player.node?.heartBeatPing);
+        if (Number.isFinite(nodePing) && nodePing < 0) {
+          if (now - (previous.lastLoggedAt ?? 0) >= stale) {
+            log.warn(
+              `[stuck] ${guildId}: node kalp atışı sağlıksız (ping=${Math.round(nodePing)}ms), ` +
+                'seek yapılmadı; yeniden bağlanma bekleniyor.',
+            );
+            health.set(guildId, {
+              rawPosition,
+              lastChangeAt: previous.lastChangeAt,
+              connected,
+              lastLoggedAt: now,
+            });
+          }
+          continue;
+        }
+
         if (state.attempts >= maxAttempts) {
           if (!state.exhausted) {
             state.exhausted = true;
