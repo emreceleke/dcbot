@@ -37,6 +37,20 @@ function shutdown(code = 0) {
   force.unref();
 }
 
+/**
+ * Etkileşim token'ı 3 saniye içinde yanıtlanmazsa Discord 10062/40060 döner.
+ * Bu durumda ikinci bir cevap denemek yine hata verir; sadece kısa uyarı yaz.
+ */
+function isExpiredInteraction(error) {
+  return error?.code === 10062 || error?.code === 40060;
+}
+
+/** Discord REST 503: Discord veya host ağı geçici olarak yanıt vermedi. */
+function isDiscordUnavailable(error) {
+  const url = String(error?.url ?? '');
+  return error?.status === 503 && (url.includes('discord.com') || url.includes('/interactions/'));
+}
+
 async function main() {
   // Dinamik import: yapılandırma eksikse hatayı düzgün yakalayabilelim.
   const { config, log, envSummary } = await import('./config.js');
@@ -163,7 +177,11 @@ async function main() {
         try {
           await handleMusicButton(interaction, client);
         } catch (error) {
-          log.error('Buton işlenemedi:', error);
+          if (isExpiredInteraction(error)) {
+            log.warn('Butona tıklandı ama etkileşim süresi dolmuş (bot 3 sn içinde cevap veremedi).');
+          } else {
+            log.error('Buton işlenemedi:', error);
+          }
         }
         return;
       }
@@ -173,7 +191,11 @@ async function main() {
         try {
           await handleLikedSelect(interaction);
         } catch (error) {
-          log.error('Beğeni menüsü işlenemedi:', error);
+          if (isExpiredInteraction(error)) {
+            log.warn('Menü seçildi ama etkileşim süresi dolmuş.');
+          } else {
+            log.error('Beğeni menüsü işlenemedi:', error);
+          }
         }
       }
       return;
@@ -185,6 +207,17 @@ async function main() {
     try {
       await command.execute(interaction, client);
     } catch (error) {
+      if (isExpiredInteraction(error)) {
+        log.warn(`/${interaction.commandName}: etkileşim süresi doldu (${error.code}).`);
+        return;
+      }
+
+      if (isDiscordUnavailable(error)) {
+        // @discordjs/rest zaten 3 kez denedi; bu Discord/API tarafındaki geçici kesinti.
+        log.error(`/${interaction.commandName}: Discord API 503 (Service Unavailable) — geçici, tekrar dene.`);
+        return;
+      }
+
       log.error(`/${interaction.commandName} hata verdi:`, error);
 
       // Kişisel bot: hata sebebini doğrudan göster, yoksa kör uçuş oluyor.
@@ -199,7 +232,9 @@ async function main() {
           await interaction.reply({ embeds, flags: MessageFlags.Ephemeral });
         }
       } catch (replyError) {
-        log.error('Hata mesajı gönderilemedi:', replyError?.message ?? replyError);
+        if (!isExpiredInteraction(replyError)) {
+          log.error('Hata mesajı gönderilemedi:', replyError?.message ?? replyError);
+        }
       }
     }
   });

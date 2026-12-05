@@ -75,7 +75,8 @@ export function createLavalink(client) {
       recordNodeReconnect(`Lavalink yeniden bağlandı (${node.id})`);
     }
 
-    log.info(`Lavalink düğümüne bağlandı: ${node.id}`);
+    const target = `${config.lavalink.host}:${config.lavalink.port}${config.lavalink.secure ? ' (SSL)' : ''}`;
+    log.info(`Lavalink düğümüne bağlandı: ${node.id} → ${target}`);
     // Oturum devamlılığı: bot yeniden başlarsa çalan şarkı kaldığı yerden sürer.
     node.updateSession(true, 360_000);
   });
