@@ -45,14 +45,15 @@ function describe(player) {
   const node = player?.node;
   return (
     `node=${node?.id ?? '?'} nodeConnected=${node?.connected ?? '?'} ` +
-    `voiceConnected=${player?.connected ?? '?'} ping=${node?.heartBeatPing ?? '?'}ms ` +
+    `voiceConnected=${player?.connected ?? '?'} ` +
+    `ping=${Number.isFinite(node?.heartBeatPing) ? Math.round(node.heartBeatPing) : '?'}ms ` +
     `rawPos=${player?.lastPosition ?? '?'} vol=${player?.volume ?? '?'} ` +
     `track="${player?.queue?.current?.info?.title ?? '?'}"`
   );
 }
 
 export function startPlayerWatchdog(client, { interval = INTERVAL, stale = STALE_AFTER } = {}) {
-  const timer = setInterval(() => {
+  function tick() {
     const now = Date.now();
     const seen = new Set();
 
@@ -72,7 +73,7 @@ export function startPlayerWatchdog(client, { interval = INTERVAL, stale = STALE
       const previous = health.get(guildId);
 
       if (!previous) {
-        health.set(guildId, { rawPosition, lastChangeAt: now, connected });
+        health.set(guildId, { rawPosition, lastChangeAt: now, connected, lastLoggedAt: 0 });
         continue;
       }
 
@@ -86,15 +87,23 @@ export function startPlayerWatchdog(client, { interval = INTERVAL, stale = STALE
       const isStream = player.queue.current.info?.isStream === true;
 
       if (rawPosition !== previous.rawPosition) {
-        health.set(guildId, { rawPosition, lastChangeAt: now, connected });
+        health.set(guildId, { rawPosition, lastChangeAt: now, connected, lastLoggedAt: 0 });
         continue;
       }
 
       const stalledFor = now - previous.lastChangeAt;
-      health.set(guildId, { rawPosition, lastChangeAt: previous.lastChangeAt, connected });
+      health.set(guildId, {
+        rawPosition,
+        lastChangeAt: previous.lastChangeAt,
+        connected,
+        lastLoggedAt: previous.lastLoggedAt ?? 0,
+      });
 
       // Yalnızca ses bağlantısı sağlamken "çalamıyor" teşhisi anlamlı.
       if (isStream || !connected || stalledFor < stale) continue;
+
+      // Aynı takılmayı her turda loglamamak için 40 sn'de bir yaz.
+      if (now - (previous.lastLoggedAt ?? 0) < stale) continue;
 
       recordPlayerStall(`pozisyon ${Math.round(stalledFor / 1000)} sn dondu`);
       log.warn(
@@ -102,15 +111,23 @@ export function startPlayerWatchdog(client, { interval = INTERVAL, stale = STALE
           `Lavalink pozisyonu ilerlemedi. ${describe(player)}`,
       );
 
-      // Aynı takılmayı her turda loglamamak için sayacı sıfırla.
-      health.set(guildId, { rawPosition, lastChangeAt: now, connected });
+      health.set(guildId, {
+        rawPosition,
+        lastChangeAt: previous.lastChangeAt,
+        connected,
+        lastLoggedAt: now,
+      });
     }
 
     // Oyuncusu kapanan sunucuların kaydını temizle.
     for (const guildId of health.keys()) {
       if (!seen.has(guildId)) health.delete(guildId);
     }
-  }, interval);
+  }
+
+  // İlk ölçümü hemen al: /status açılıştan hemen sonra da dolu görünsün.
+  tick();
+  const timer = setInterval(tick, interval);
 
   timer.unref?.();
   return timer;

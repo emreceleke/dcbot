@@ -58,8 +58,9 @@ function nodeField(node, counters) {
   if (!node) return 'Düğüm tanımlı değil.';
 
   const stats = node.stats ?? {};
+  const ping = Number.isFinite(node.heartBeatPing) ? Math.round(node.heartBeatPing) : '—';
   const lines = [
-    `Durum: **${node.connected ? 'bağlı' : 'KOPUK'}** · ping **${node.heartBeatPing ?? '—'} ms**`,
+    `Durum: **${node.connected ? 'bağlı' : 'KOPUK'}** · ping **${ping} ms**`,
     `Oyuncu: **${stats.players ?? '—'}** / çalan **${stats.playingPlayers ?? '—'}**`,
   ];
 
@@ -101,7 +102,7 @@ function playerField(client, guildId) {
     `Durum: **${player.paused ? 'duraklatıldı' : player.playing ? 'çalıyor' : 'durdu'}** · ${position} / ${duration}`,
     `Parça: **${String(current.info?.title ?? '?').slice(0, 60)}**`,
     `Ses bağlantısı: **${player.connected === false ? 'KOPUK' : 'bağlı'}** · ` +
-      `son ilerleme: **${health ? timeAgo(health.lastChangeAt) : '—'}** · ` +
+      `son ilerleme: **${health ? timeAgo(health.lastChangeAt) : 'ilk ölçüm bekleniyor (≤20 sn)'}** · ` +
       `kart güncellemesi: **${timeAgo(getLastRefresh(guildId))}**`,
   ];
 
