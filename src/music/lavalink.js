@@ -89,11 +89,32 @@ export function createLavalink(client) {
     log.info(`Lavalink düğümüne bağlandı: ${node.id} → ${target}`);
     // Oturum devamlılığı: bot yeniden başlarsa çalan şarkı kaldığı yerden sürer.
     node.updateSession(true, 360_000);
+
+    // Oturum devam ettirilemediyse oynatıcı "durdu" kalır ve kendiliğinden
+    // başlamaz. Birkaç saniye sonra kuyruğu kaldığı yerden sürdürmeyi dene.
+    const resumeTimer = setTimeout(() => resumePlayersOnNode(manager, node), 4_000);
+    resumeTimer.unref?.();
+  });
+
+  // Discord'un ses bağlantısını kapattığı durum (WebSocketClosedEvent).
+  // code: Discord'un kapatma kodu, byRemote: karşı taraf mı kapattı.
+  manager.on('playerSocketClosed', (player, payload) => {
+    recordEvent(
+      'voice',
+      `ses bağlantısı kapandı (kod ${payload?.code ?? '?'}${payload?.byRemote ? ', uzak taraf' : ''})`,
+    );
+    log.warn(
+      `[voice] Discord ses bağlantısı kapandı: kod=${payload?.code ?? '?'} ` +
+        `uzak=${payload?.byRemote ?? '?'} sebep="${payload?.reason ?? '?'}" guild=${player?.guildId ?? '?'}`,
+    );
   });
 
   manager.nodeManager.on('disconnect', (node, reason) => {
     const code = reason?.code ?? reason?.status ?? '?';
-    recordNodeDisconnect(`Lavalink koptu (${node.id}, kod ${code})`);
+    const detail = reason?.reason ?? reason?.msg ?? '';
+    recordNodeDisconnect(
+      `Lavalink koptu (${node.id}, kod ${code}${detail ? `: ${detail}` : ''})`,
+    );
     log.warn(`Lavalink düğümü koptu: ${node.id} — ${JSON.stringify(reason)}`);
   });
 
@@ -147,4 +168,45 @@ export function pickNode(manager) {
   const players = (node) => Number(node.stats?.players) || 0;
 
   return nodes.sort((a, b) => load(a) - load(b) || players(a) - players(b))[0];
+}
+
+/**
+ * Düğüm yeniden bağlandıktan sonra, o düğümde durmuş kalmış oynatıcıları
+ * kaldıkları yerden sürdürür.
+ *
+ * Lavalink oturumu devam ettiremediyse (düğüm yeniden başladı) oynatıcı
+ * object'i durur ama node'da karşılığı yoktur; ses gelmez ve oynatıcı
+ * kendiliğinden başlamaz. Oturum devam ettiyse `playing` zaten `true` olur
+ * ve bu fonksiyon hiçbir şey yapmaz.
+ */
+export function resumePlayersOnNode(manager, node) {
+  if (!node?.connected) return;
+
+  for (const player of manager?.players?.values?.() ?? []) {
+    if (player?.node?.id !== node.id) continue;
+    if (player.paused || player.playing) continue;
+    if (player.connected === false) continue;
+
+    const current = player.queue?.current;
+    if (!current?.encoded) continue;
+
+    const duration = Number(current.info?.duration) || 0;
+    const last = Math.max(0, Number(player.lastPosition) || 0);
+    const position = duration > 0 ? Math.min(last, Math.max(0, duration - 1_000)) : last;
+
+    player
+      .play({ position, noReplace: false })
+      .then(() => {
+        recordEvent('node', `düğüm dönüşünde sürdürüldü: ${current.info?.title ?? '?'}`);
+        log.warn(
+          `[recover] ${player.guildId}: düğüm dönüşünde parça sürdürüldü (${node.id}).`,
+        );
+      })
+      .catch((error) => {
+        log.error(
+          `[recover] ${player.guildId}: düğüm dönüşünde sürdürülemedi:`,
+          error?.message ?? error,
+        );
+      });
+  }
 }
