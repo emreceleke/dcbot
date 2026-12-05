@@ -70,11 +70,18 @@ DISCORD_TOKEN=buraya_bot_token
 CLIENT_ID=buraya_application_id
 DEV_GUILD_ID=test_sunucu_id
 
-LAVALINK_HOST=lavalink.jirayu.net
-LAVALINK_PORT=13592
-LAVALINK_PASSWORD=youshallnotpass
-LAVALINK_SECURE=false
-LAVALINK_NAME=jirayu
+LAVALINK_NAME=millohost
+LAVALINK_HOST=lava-v4.millohost.my.id
+LAVALINK_PORT=443
+LAVALINK_PASSWORD=https://discord.gg/mjS5J2K3ep
+LAVALINK_SECURE=true
+
+# Yedek düğüm: düğüm koparsa şarkı burada kaldığı yerden sürer.
+LAVALINK_2_NAME=serenetia
+LAVALINK_2_HOST=lavalinkv4.serenetia.com
+LAVALINK_2_PORT=443
+LAVALINK_2_PASSWORD=https://seretia.link/discord
+LAVALINK_2_SECURE=true
 
 SEARCH_PLATFORM=ytmsearch
 AUTOPLAY=true
@@ -83,6 +90,11 @@ AUTO_ROLE_NAME=HUMAN
 ADMIN_ROLE_NAME=ADMIN
 LOG_LEVEL=info
 ```
+
+> Yedek düğüm **isteğe bağlıdır**. `LAVALINK_2_HOST` boşsa bot tek düğümle
+> çalışır. Doluysa düğüm koptuğunda oynatıcı otomatik olarak yedeğe taşınır
+> ve şarkı kaldığı yerden devam eder. `LAVALINK_3_*`, `LAVALINK_4_*` ...
+> aynı biçimde eklenebilir (en fazla 5 düğüm).
 
 Tam liste ve açıklamalar: `.env.example`
 
@@ -177,8 +189,9 @@ Başarılı çıktı:
 
 ## 3. Public Lavalink node'ları hakkında
 
-`.env.example` varsayılan olarak paylaşımlı bir public node'a bağlanır. Bu **başlamak
-için** doğru bir tercih: Discord tarafını doğrular, kurulumu basitleştirir.
+`.env.example` varsayılan olarak paylaşımlı public node'lar kullanır ve bir yedek
+düğüm tanımlar. Bu **başlamak için** doğru bir tercih: Discord tarafını doğrular,
+kurulumu basitleştirir.
 
 Ama bilmen gereken sınırlar:
 
@@ -186,6 +199,10 @@ Ama bilmen gereken sınırlar:
 - **Haber vermeden ölebilir.** Node sahibi kapatırsa botun müzik özelliği durur
   (bot çalışmaya devam eder, `/play` hata verir).
 - **Ses, üçüncü bir tarafın sunucusundan geçer.** Gizlilik açısından not et.
+
+Bu yüzden yedek düğüm önemlidir: düğüm koparsa bot oynatıcıyı yedeğe taşır,
+şarkı kaldığı yerden devam eder. Geçici akış hatalarında (`HTTP 502`, timeout)
+parça önce aynı düğümde, sonra yedek düğümde bir kez daha denenir.
 
 Kalıcı çözüm: kendi Lavalink'ini ayrı bir sunucuda çalıştır.
 `lavalink/application.yml` + `lavalink/Dockerfile` bunun için hazır.

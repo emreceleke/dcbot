@@ -54,7 +54,7 @@ function processField(container, cpuPercent, loopStats) {
   return lines.join('\n');
 }
 
-function nodeField(node, counters) {
+function nodeField(node, counters, allNodes = []) {
   if (!node) return 'Düğüm tanımlı değil.';
 
   const stats = node.stats ?? {};
@@ -81,6 +81,19 @@ function nodeField(node, counters) {
     );
   }
 
+  const backups = allNodes.filter((entry) => entry.id !== node.id);
+  if (backups.length) {
+    lines.push(
+      `Yedek: ${backups
+        .map((entry) => {
+          const load = Number(entry.stats?.cpu?.lavalinkLoad);
+          const loadText = Number.isFinite(load) ? ` %${ms(load * 100)}` : '';
+          return `**${entry.id}** ${entry.connected ? 'bağlı' : 'KOPUK'}${loadText}`;
+        })
+        .join(' · ')}`,
+    );
+  }
+
   lines.push(
     `Kopma: **${counters.nodeDisconnects}** (son ${timeAgo(counters.lastNodeDisconnectAt)}) · ` +
       `yeniden bağlanma: **${counters.nodeReconnects}**`,
@@ -103,7 +116,7 @@ function playerField(client, guildId) {
     `Durum: **${player.paused ? 'duraklatıldı' : player.playing ? 'çalıyor' : 'durdu'}** · ${position} / ${duration}`,
     `Parça: **${String(current.info?.title ?? '?').slice(0, 60)}**`,
     `Ses bağlantısı: **${player.connected === false ? 'KOPUK' : 'bağlı'}** · ` +
-      `son ilerleme: **${health ? timeAgo(health.lastChangeAt) : 'ilk ölçüm bekleniyor (≤20 sn)'}** · ` +
+      `son ilerleme: **${health ? timeAgo(health.lastChangeAt) : 'ilk ölçüm bekleniyor (≤10 sn)'}** · ` +
       `kart güncellemesi: **${timeAgo(getLastRefresh(guildId))}**`,
   ];
 
@@ -265,16 +278,26 @@ export default {
     const container = await readContainerMemory();
 
     const nodes = client.lavalink?.nodeManager?.nodes;
-    const node = nodes?.get?.(config.lavalink.name) ?? [...(nodes?.values?.() ?? [])][0] ?? null;
-
+    const allNodes = [...(nodes?.values?.() ?? [])];
     const guildId = interaction.guild.id;
+
+    // Teşhiste önce bu sunucunun çaldığı düğüme bak; yoksa birincil düğüm.
+    const node =
+      client.lavalink?.getPlayer(guildId)?.node ??
+      nodes?.get?.(config.lavalink.name) ??
+      allNodes[0] ??
+      null;
+
     const embed = {
       color: COLORS.primary,
       title: '🩺  Teşhis',
       description: verdict(client, { container, cpuPercent, loopStats, node, counters, guildId }),
       fields: [
         { name: '🖥️ Bot süreci', value: processField(container, cpuPercent, loopStats) },
-        { name: `🔗 Lavalink (${config.lavalink.name})`, value: nodeField(node, counters) },
+        {
+          name: `🔗 Lavalink (${node?.id ?? config.lavalink.name})`,
+          value: nodeField(node, counters, allNodes),
+        },
         { name: '🎵 Bu sunucu', value: playerField(client, guildId) },
         { name: '📜 Son olaylar', value: eventsField() },
         {

@@ -1,5 +1,6 @@
 import { log } from '../config.js';
 import { getSettings } from '../settings.js';
+import { pickNode } from './lavalink.js';
 
 // Sunucu bazlı "en son çalan parça" hafızası. Autoplay ve /similar için gerekli;
 // player objesine veri iliştirmek yerine burada tutmak yeniden başlatmaya daha dayanıklı.
@@ -43,6 +44,9 @@ export async function getOrCreatePlayer(client, interaction) {
   let player = client.lavalink.getPlayer(interaction.guild.id);
 
   if (!player) {
+    // En az yüklü düğümde başlat; bağlı düğüm yoksa kütüphane kendi seçer.
+    const node = pickNode(client.lavalink);
+
     player = client.lavalink.createPlayer({
       guildId: interaction.guild.id,
       voiceChannelId: voiceChannel.id,
@@ -50,6 +54,7 @@ export async function getOrCreatePlayer(client, interaction) {
       selfDeaf: true,
       selfMute: false,
       volume: getSettings(interaction.guild.id).volume,
+      ...(node ? { node: node.id } : {}),
     });
   } else {
     // Metin kanalı değişmiş olabilir; duyuruları yeni kanala gönder.

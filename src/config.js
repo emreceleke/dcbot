@@ -96,18 +96,52 @@ export class ConfigError extends Error {
 
 // ─── Yapılandırma ───────────────────────────────────────────────────────────
 
+/**
+ * Tek bir Lavalink düğümünü okur. `prefix` "LAVALINK_" veya "LAVALINK_2_"
+ * gibidir. Anahtar tanımlı değilse `null` döner (yedek düğüm yok sayılır).
+ */
+function readLavalinkNode(prefix, fallbackId) {
+  const host = readString(`${prefix}HOST`);
+  if (!host) return null;
+
+  return {
+    id: readString(`${prefix}NAME`) || fallbackId,
+    host,
+    port: int(`${prefix}PORT`, 2333),
+    password: readString(`${prefix}PASSWORD`) || 'youshallnotpass',
+    secure: bool(`${prefix}SECURE`, false),
+  };
+}
+
+const primaryNode = readLavalinkNode('LAVALINK_', 'main') ?? {
+  id: 'main',
+  host: '127.0.0.1',
+  port: 2333,
+  password: 'youshallnotpass',
+  secure: false,
+};
+
+/**
+ * Düğüm listesi. İlk düğüm birincil, sonrakiler yedektir.
+ *
+ * Yedek düğüm tanımlıysa (`LAVALINK_2_HOST`, `LAVALINK_3_HOST` ...) düğüm
+ * koptuğunda oynatıcı otomatik olarak yedeğe taşınır; şarkı kaldığı yerden
+ * devam eder. Tanımlı değilse davranış eskisi gibi tek düğümdür.
+ */
+const lavalinkNodes = [primaryNode];
+for (let i = 2; i <= 5; i += 1) {
+  const extra = readLavalinkNode(`LAVALINK_${i}_`, `node${i}`);
+  if (extra) lavalinkNodes.push(extra);
+}
+
 export const config = {
   token: required('DISCORD_TOKEN'),
   clientId: required('CLIENT_ID'),
   devGuildId: readString('DEV_GUILD_ID'),
 
-  lavalink: {
-    name: readString('LAVALINK_NAME') || 'main',
-    host: readString('LAVALINK_HOST') || '127.0.0.1',
-    port: int('LAVALINK_PORT', 2333),
-    password: readString('LAVALINK_PASSWORD') || 'youshallnotpass',
-    secure: bool('LAVALINK_SECURE', false),
-  },
+  // Geriye dönük uyumluluk için birincil düğüm ayrıca `lavalink` altında.
+  lavalink: primaryNode,
+  lavalinkNodes,
 
   defaultVolume: int('DEFAULT_VOLUME', 80),
   searchPlatform: readString('SEARCH_PLATFORM') || 'ytmsearch',
@@ -171,7 +205,12 @@ export function envSummary() {
     token: mask(config.token),
     clientId: config.clientId,
     devGuildId: config.devGuildId ?? 'yok (global kayıt)',
-    lavalink: `${config.lavalink.host}:${config.lavalink.port} (secure=${config.lavalink.secure})`,
+    lavalink: config.lavalinkNodes
+      .map(
+        (node) =>
+          `${node.id}=${node.host}:${node.port}${node.secure ? ' (SSL)' : ''}`,
+      )
+      .join(', '),
     searchPlatform: config.searchPlatform,
     autoplay: config.autoplay,
     autoRole: config.autoRole.enabled

@@ -7,6 +7,7 @@ import {
   recordTrackError,
   recordTrackStuck,
 } from '../diagnostics.js';
+import { installTrackFailover } from './failover.js';
 
 /**
  * Lavalink istemcisini kurar.
@@ -17,15 +18,15 @@ import {
  */
 export function createLavalink(client) {
   const manager = new LavalinkManager({
-    nodes: [
-      {
-        id: config.lavalink.name,
-        host: config.lavalink.host,
-        port: config.lavalink.port,
-        authorization: config.lavalink.password,
-        secure: config.lavalink.secure,
-      },
-    ],
+    // Birden fazla düğüm tanımlanabilir (LAVALINK_2_*, LAVALINK_3_* ...).
+    // Biri koparsa oynatıcı diğerine taşınır (aşağıdaki `autoMove`).
+    nodes: config.lavalinkNodes.map((node) => ({
+      id: node.id,
+      host: node.host,
+      port: node.port,
+      authorization: node.password,
+      secure: node.secure,
+    })),
 
     // Discord'un ses gateway payload'larını Lavalink'e iletir.
     sendToShard: (guildId, payload) => {
@@ -34,6 +35,11 @@ export function createLavalink(client) {
 
     // Hatalı/çalınmayan parçayı otomatik geç.
     autoSkip: true,
+    // Düğüm kopunca oyuncuyu bağlı başka bir düğüme taşı (şarkı kaldığı
+    // yerden sürer). Yedek düğüm yoksa oynatıcı donar, bekçi devreye girer.
+    autoMove: true,
+    // Kütüphanenin kendi yaşam döngüsü çağrıları süreci çökertmesin.
+    catchLifeCycleRejections: true,
 
     client: {
       id: config.clientId,
@@ -43,6 +49,10 @@ export function createLavalink(client) {
     playerOptions: {
       defaultSearchPlatform: config.searchPlatform,
       volumeDecrementer: 1,
+      // Yeniden deneme akışı hata sayacını besler; kütüphanenin varsayılanı
+      // (35 sn'de 3 hata) oynatıcıyı tümden yok edip kuyruğu kaybettirebilir.
+      // Sınırı gevşetip kararı kendi yeniden deneme mantığımıza bırakıyoruz.
+      maxErrorsPerTime: { threshold: 35_000, maxAmount: 6 },
       // Lavalink'ten kopunca tekrar bağlan, ama oyuncuyu hemen yok etme.
       onDisconnect: {
         autoReconnect: true,
@@ -64,18 +74,18 @@ export function createLavalink(client) {
     log.error(`Lavalink düğümü "${node.id}" hata verdi:`, error?.message ?? error);
   });
 
-  // İlk bağlantı "yeniden bağlanma" sayılmaz; sonrakiler sayılır.
-  let firstConnect = true;
+  // Her düğümün ilk bağlantısı "yeniden bağlanma" sayılmaz; sonrakiler sayılır.
+  const seenNodes = new Set();
 
   manager.nodeManager.on('connect', (node) => {
-    if (firstConnect) {
-      firstConnect = false;
+    if (!seenNodes.has(node.id)) {
+      seenNodes.add(node.id);
       recordEvent('node', `Lavalink bağlandı (${node.id})`);
     } else {
       recordNodeReconnect(`Lavalink yeniden bağlandı (${node.id})`);
     }
 
-    const target = `${config.lavalink.host}:${config.lavalink.port}${config.lavalink.secure ? ' (SSL)' : ''}`;
+    const target = `${node.options.host}:${node.options.port}${node.options.secure ? ' (SSL)' : ''}`;
     log.info(`Lavalink düğümüne bağlandı: ${node.id} → ${target}`);
     // Oturum devamlılığı: bot yeniden başlarsa çalan şarkı kaldığı yerden sürer.
     node.updateSession(true, 360_000);
@@ -113,5 +123,28 @@ export function createLavalink(client) {
     );
   });
 
+  // Geçici akış hatalarında parçayı yeniden dene / yedek düğüme taşı.
+  installTrackFailover(manager, { recordEvent });
+
   return manager;
+}
+
+/**
+ * Yeni oynatıcı için düğüm seçer: bağlı düğümler arasından **en az yüklü**
+ * olanı (Lavalink CPU'su), eşitlikte daha az oyuncusu olanı. Böylece
+ * tanımlı sıradan bağımsız olarak sağlıklı düğüm kullanılır.
+ */
+export function pickNode(manager) {
+  const nodes = [...(manager?.nodeManager?.nodes?.values?.() ?? [])].filter(
+    (node) => node?.connected && node.sessionId,
+  );
+  if (!nodes.length) return null;
+
+  const load = (node) => {
+    const value = Number(node.stats?.cpu?.lavalinkLoad);
+    return Number.isFinite(value) ? value : 1;
+  };
+  const players = (node) => Number(node.stats?.players) || 0;
+
+  return nodes.sort((a, b) => load(a) - load(b) || players(a) - players(b))[0];
 }

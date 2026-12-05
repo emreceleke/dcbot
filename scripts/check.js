@@ -25,8 +25,18 @@ if (!KNOWN_PLATFORMS.includes(searchPlatform)) {
   );
 }
 
-if (config.lavalink.port < 1 || config.lavalink.port > 65535) {
-  problems.push(`LAVALINK_PORT geçersiz: ${config.lavalink.port}`);
+for (const node of config.lavalinkNodes) {
+  if (node.port < 1 || node.port > 65535) {
+    problems.push(`LAVALINK_PORT geçersiz (${node.id}): ${node.port}`);
+  }
+  if (!node.host.trim()) {
+    problems.push(`Lavalink düğümü "${node.id}" için host boş.`);
+  }
+}
+
+const nodeIds = config.lavalinkNodes.map((node) => node.id);
+if (new Set(nodeIds).size !== nodeIds.length) {
+  problems.push(`Lavalink düğüm adları benzersiz olmalı: ${nodeIds.join(', ')}`);
 }
 
 if (config.defaultVolume < 0 || config.defaultVolume > 1000) {
@@ -127,7 +137,14 @@ for (const file of files) {
 
 // ─── 4. Sonuç ───────────────────────────────────────────────────────────────
 console.log('\nYapılandırma');
-console.log(`  Lavalink     : ${config.lavalink.host}:${config.lavalink.port} (secure=${config.lavalink.secure})`);
+console.log(
+  `  Lavalink     : ${config.lavalinkNodes
+    .map(
+      (node) =>
+        `${node.id}=${node.host}:${node.port}${node.secure ? ' (SSL)' : ''}`,
+    )
+    .join(', ')}`,
+);
 console.log(`  Arama kaynağı: ${searchPlatform}`);
 console.log(`  Autoplay     : ${config.autoplay ? 'açık' : 'kapalı'}`);
 console.log(
