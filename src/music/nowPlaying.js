@@ -7,6 +7,7 @@ import { COLORS } from './embeds.js';
  * Amaç: parça değiştiğinde aynı kartı güncellemek, kuyruğa mesaj yığmamak.
  */
 const nowPlayingMessages = new Map();
+const lastRefresh = new Map();
 let updater = null;
 
 export function rememberNowPlaying(guildId, channelId, messageId) {
@@ -15,6 +16,12 @@ export function rememberNowPlaying(guildId, channelId, messageId) {
 
 export function forgetNowPlaying(guildId) {
   nowPlayingMessages.delete(guildId);
+  lastRefresh.delete(guildId);
+}
+
+/** Kartın en son başarıyla güncellendiği zaman (teşhis için). */
+export function getLastRefresh(guildId) {
+  return lastRefresh.get(guildId) ?? null;
 }
 
 /** Kayıtlı kart referanslarının listesi (temizlik taraması kullanır). */
@@ -44,6 +51,7 @@ export async function refreshNowPlaying(client, guildId, player, track) {
     }
 
     await message.edit(nowPlayingPayload(player, track));
+    lastRefresh.set(guildId, Date.now());
   } catch (error) {
     log.debug('Şimdi çalıyor kartı güncellenemedi:', error?.message ?? error);
     forgetNowPlaying(guildId);

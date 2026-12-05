@@ -73,6 +73,7 @@ async function main() {
   const { attachAutoRole } = await import('./autoRole.js');
   const { startMessageCleanup } = await import('./cleanup.js');
   const { isMusicButton } = await import('./music/card.js');
+  const { startPlayerWatchdog } = await import('./music/watchdog.js');
   const {
     finishNowPlaying,
     forgetNowPlaying,
@@ -119,6 +120,10 @@ async function main() {
   client.lavalink.on('trackStart', (player, track) => {
     rememberTrack(player.guildId, track);
     recordPlay(player.guildId, track).catch(() => {});
+    log.debug(
+      `Çalıyor: "${track?.info?.title ?? '?'}" (${player.guildId}) ` +
+        `kaynak=${track?.info?.sourceName ?? '?'}`,
+    );
     // Kanal boşsa (ör. istek sahibi hemen çıktıysa) sayacı burada da başlat.
     refreshAutoLeave(client, player);
     // Aynı "şu an çalıyor" mesajını güncelle; kuyruğa embed yığma.
@@ -206,6 +211,8 @@ async function main() {
     await registerCommands(client, config);
     // İlerleme çubuğunu canlı tut.
     startNowPlayingUpdater(client);
+    // Pozisyon 40 sn ilerlemezse konsola [stuck] satırı yaz (teşhis).
+    startPlayerWatchdog(client);
     // 12 saatten eski bot mesajlarını periyodik temizle.
     startMessageCleanup(client);
     client.user.setPresence({

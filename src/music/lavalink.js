@@ -1,5 +1,12 @@
 import { LavalinkManager } from 'lavalink-client';
 import { config, log } from '../config.js';
+import {
+  recordEvent,
+  recordNodeDisconnect,
+  recordNodeReconnect,
+  recordTrackError,
+  recordTrackStuck,
+} from '../diagnostics.js';
 
 /**
  * Lavalink istemcisini kurar.
@@ -57,18 +64,52 @@ export function createLavalink(client) {
     log.error(`Lavalink düğümü "${node.id}" hata verdi:`, error?.message ?? error);
   });
 
+  // İlk bağlantı "yeniden bağlanma" sayılmaz; sonrakiler sayılır.
+  let firstConnect = true;
+
   manager.nodeManager.on('connect', (node) => {
+    if (firstConnect) {
+      firstConnect = false;
+      recordEvent('node', `Lavalink bağlandı (${node.id})`);
+    } else {
+      recordNodeReconnect(`Lavalink yeniden bağlandı (${node.id})`);
+    }
+
     log.info(`Lavalink düğümüne bağlandı: ${node.id}`);
     // Oturum devamlılığı: bot yeniden başlarsa çalan şarkı kaldığı yerden sürer.
     node.updateSession(true, 360_000);
   });
 
   manager.nodeManager.on('disconnect', (node, reason) => {
+    const code = reason?.code ?? reason?.status ?? '?';
+    recordNodeDisconnect(`Lavalink koptu (${node.id}, kod ${code})`);
     log.warn(`Lavalink düğümü koptu: ${node.id} — ${JSON.stringify(reason)}`);
   });
 
+  manager.on('trackStart', (player, track) => {
+    recordEvent('track', `başladı: ${track?.info?.title ?? '?'}`);
+  });
+
+  manager.on('trackEnd', (player, track, payload) => {
+    recordEvent('track', `bitti (${payload?.reason ?? '?'}): ${track?.info?.title ?? '?'}`);
+  });
+
+  // Lavalink "parça takıldı" bildirimi: pozisyon ilerlemez, ses kesilir.
+  manager.on('trackStuck', (player, track, payload) => {
+    recordTrackStuck(`takıldı: ${track?.info?.title ?? '?'}`);
+    log.warn(
+      `[stuck] Parça takıldı ("${track?.info?.title ?? '?'}") ` +
+        `pos=${payload?.thresholdMs ?? '?'}ms guild=${player?.guildId ?? '?'}`,
+    );
+  });
+
+  // Hem TrackExceptionEvent hem de istemci tarafı hatalar buraya düşer.
   manager.on('trackError', (player, track, payload) => {
-    log.error(`Parça hatası ("${track?.info?.title}"):`, payload?.exception?.message);
+    const exception = payload?.exception;
+    recordTrackError(`hata: ${track?.info?.title ?? '?'} — ${exception?.message ?? payload?.message ?? 'bilinmiyor'}`);
+    log.error(
+      `Parça hatası ("${track?.info?.title ?? '?'}"): ${exception?.message ?? payload?.message ?? payload}`,
+    );
   });
 
   return manager;
