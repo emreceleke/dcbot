@@ -104,12 +104,23 @@ function readLavalinkNode(prefix, fallbackId) {
   const host = readString(`${prefix}HOST`);
   if (!host) return null;
 
+  const port = int(`${prefix}PORT`, 2333);
+  const secure = bool(`${prefix}SECURE`, false);
+
+  // lavalink-client SSL'de portu 443 ile sınırlıyor; net bir hata verelim.
+  if (secure && port !== 443) {
+    throw new ConfigError(
+      `${prefix}SECURE=true iken ${prefix}PORT 443 olmalı (alınan: ${port}).`,
+      'SSL kullanmak için portu 443 yap; farklı port kullanacaksan SECURE=false bırak.',
+    );
+  }
+
   return {
     id: readString(`${prefix}NAME`) || fallbackId,
     host,
-    port: int(`${prefix}PORT`, 2333),
+    port,
     password: readString(`${prefix}PASSWORD`) || 'youshallnotpass',
-    secure: bool(`${prefix}SECURE`, false),
+    secure,
   };
 }
 
@@ -124,12 +135,12 @@ const primaryNode = readLavalinkNode('LAVALINK_', 'main') ?? {
 /**
  * Düğüm listesi. İlk düğüm birincil, sonrakiler yedektir.
  *
- * Yedek düğüm tanımlıysa (`LAVALINK_2_HOST`, `LAVALINK_3_HOST` ...) düğüm
- * koptuğunda oynatıcı otomatik olarak yedeğe taşınır; şarkı kaldığı yerden
- * devam eder. Tanımlı değilse davranış eskisi gibi tek düğümdür.
+ * Yedek düğüm tanımlıysa (`LAVALINK_2_HOST`, `LAVALINK_3_HOST` ... `LAVALINK_8_HOST`)
+ * düğüm koptuğunda oynatıcı otomatik olarak yedeğe taşınır; şarkı kaldığı
+ * yerden devam eder. Tanımlı değilse davranış eskisi gibi tek düğümdür.
  */
 const lavalinkNodes = [primaryNode];
-for (let i = 2; i <= 5; i += 1) {
+for (let i = 2; i <= 8; i += 1) {
   const extra = readLavalinkNode(`LAVALINK_${i}_`, `node${i}`);
   if (extra) lavalinkNodes.push(extra);
 }

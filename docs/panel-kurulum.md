@@ -93,8 +93,9 @@ LOG_LEVEL=info
 
 > Yedek düğüm **isteğe bağlıdır**. `LAVALINK_2_HOST` boşsa bot tek düğümle
 > çalışır. Doluysa düğüm koptuğunda oynatıcı otomatik olarak yedeğe taşınır
-> ve şarkı kaldığı yerden devam eder. `LAVALINK_3_*`, `LAVALINK_4_*` ...
-> aynı biçimde eklenebilir (en fazla 5 düğüm).
+> ve şarkı kaldığı yerden devam eder. `LAVALINK_3_*` ... `LAVALINK_8_*`
+> aynı biçimde eklenebilir (en fazla 8 düğüm). Yeni oynatıcılar en az yüklü
+> düğümde başlar; yani "en sağlam" düğüm otomatik seçilir.
 
 Tam liste ve açıklamalar: `.env.example`
 
