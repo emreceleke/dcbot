@@ -181,9 +181,27 @@ Başarılı çıktı:
 | `npm install` çok yavaş / timeout | Panel kaynak limiti | `--omit=dev` kullan, gereksiz paketleri kurma |
 | Bot çevrimiçi, ama Discord'da komut yok | Global kayıt gecikmesi | `DEV_GUILD_ID` doldur → anında görünür |
 | Bot çevrimiçi, `/play` hata veriyor | **Bot çalışıyor**, Lavalink sorunu | `npm run doctor` çalıştır. Muhtemelen public node ölmüş → başka node dene |
+| Bot uzun süre çalışınca tuhaflaşıyor | Biriken bağlantı/bellek durumu | Yetkililer `/restartbot` yazar; panel botu otomatik yeniden başlatır |
 
 > Dikkat: bot Discord'a giriş yapıyorsa sorun "bot" değil "Lavalink"tir. Bu ikisini
 > ayırmak teşhisin yarısıdır. `npm run doctor` bu ayrımı yapar.
+
+---
+
+## 2b. Uzaktan yeniden başlatma: `/restartbot`
+
+Wispbyte'ın (ve çoğu Pterodactyl panelinin) **dıştan** API ile restart ucu yok;
+bot panelin API'sine istek atamaz. Ama panel, süreç çıktığında sunucuyu otomatik
+başlatır. Bu yüzden:
+
+- Sunucu sahibi, **Yönetici** izni olanlar veya `ADMIN_ROLE_NAME` rolündekiler
+  Discord'da `/restartbot` yazabilir.
+- Bot 5 saniye sonra kapanır (`process.exit`) ve panel onu geri getirir (~10-20 sn).
+- Bu işlem **çalan müziği ve kuyrukları durdurur** (ses oturumu bot tarafında
+  saklanmıyor; Lavalink oturumu devam etse de bot yeniden katılmalıdır).
+
+> Eğer bot kapanınca geri gelmiyorsa panelde otomatik yeniden başlatma kapalı
+> olabilir; o durumda `/restartbot` yerine panelden **Restart** kullan.
 
 ---
 
